@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +27,8 @@ class PcKeyboardService : InputMethodService() {
     private var symbols = false
     private var hindi = false
     private var ctrl = false
+    private var ctrlLocked = false
+    private var lastCtrlTapAt = 0L
     private var alt = false
     private var fn = false
 
@@ -64,7 +67,7 @@ class PcKeyboardService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         // Never carry a latched modifier into a different text field.
-        ctrl = false
+        ctrl = ctrlLocked
         alt = false
         shifted = false
         fn = false
@@ -104,7 +107,7 @@ class PcKeyboardService : InputMethodService() {
         listOf("Tab", "Ctrl", "Alt", "Fn", "←", "↓", "↑", "→").forEach { label ->
             addKey(modifiers, label, if (label.length > 2) 1.15f else 1f, compact = true) {
                 when (label) {
-                    "Ctrl" -> { ctrl = !ctrl; buildKeyboard() }
+                    "Ctrl" -> toggleCtrl()
                     "Alt" -> { alt = !alt; buildKeyboard() }
                     "Fn" -> { fn = !fn; buildKeyboard() }
                     else -> performKey(label)
@@ -114,7 +117,7 @@ class PcKeyboardService : InputMethodService() {
         panel.addView(modifiers, rowParams())
 
         val navigation = horizontalRow()
-        listOf("Home", "End", "Ins", "PgUp", "PgDn").forEach { label ->
+        listOf("Caps", "Home", "End", "Ins", "Del", "PgUp", "PgDn").forEach { label ->
             addKey(navigation, label, 1f, compact = true) { performKey(label) }
         }
         panel.addView(navigation, rowParams())
@@ -172,8 +175,8 @@ class PcKeyboardService : InputMethodService() {
         action: () -> Unit
     ) {
         val isModifierActive = (label == "Ctrl" && ctrl) ||
-            (label == "Alt" && alt) || (label == "Fn" && fn) ||
-            (label == "Shift" && shifted)
+            (label == "Ctrl" && ctrlLocked) || (label == "Alt" && alt) ||
+            (label == "Fn" && fn) || (label == "Shift" && shifted)
         val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
         val view = TextView(this).apply {
             text = label
@@ -218,7 +221,16 @@ class PcKeyboardService : InputMethodService() {
         }
 
         val hasModifier = ctrl || alt || shifted || shortcut
-        if (actualLabel.length == 1 && !hasModifier) {
+        val arrowDirection = when (actualLabel) {
+            "←" -> -1
+            "→" -> 1
+            "↑" -> -2
+            "↓" -> 2
+            else -> 0
+        }
+        if (arrowDirection != 0 && !ctrl && !alt) {
+            moveCursor(arrowDirection, shifted)
+        } else if (actualLabel.length == 1 && !hasModifier) {
             // Normal text (including Hindi mapping) must use commitText.
             val output = if (hindi && actualLabel[0].isLetter()) {
                 hindiMap[actualLabel.lowercase()] ?: actualLabel
@@ -237,14 +249,65 @@ class PcKeyboardService : InputMethodService() {
             }
         }
 
-        // Modifiers are one-shot: stay active until a key is pressed, then clear.
+        // Ctrl remains active when double-tap locked; other modifiers are one-shot.
         if (ctrl || alt || shifted || fn) {
-            ctrl = false
+            ctrl = ctrlLocked
+            if (!ctrlLocked) lastCtrlTapAt = 0L
             alt = false
             shifted = false
             fn = false
             buildKeyboard()
         }
+    }
+
+    // Single tap = one shortcut. Double tap within 400 ms = lock/unlock Ctrl.
+    private fun toggleCtrl() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCtrlTapAt in 1..400) {
+            ctrlLocked = !ctrlLocked
+            ctrl = ctrlLocked
+            lastCtrlTapAt = 0L
+        } else {
+            if (!ctrlLocked) ctrl = true
+            lastCtrlTapAt = now
+        }
+        buildKeyboard()
+    }
+
+    // Use InputConnection selection APIs for reliable horizontal cursor movement.
+    private fun moveCursor(direction: Int, extendSelection: Boolean) {
+        val connection = currentInputConnection ?: return
+        if (direction == -1 || direction == 1) {
+            val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+            if (extracted != null) {
+                val textLength = extracted.text?.length ?: 0
+                val start = extracted.selectionStart.coerceIn(0, textLength)
+                val end = extracted.selectionEnd.coerceIn(0, textLength)
+                val targetStart: Int
+                val targetEnd: Int
+                if (!extendSelection && start != end) {
+                    val collapseTo = if (direction < 0) minOf(start, end) else maxOf(start, end)
+                    targetStart = collapseTo
+                    targetEnd = collapseTo
+                } else if (extendSelection) {
+                    targetStart = start
+                    targetEnd = (end + direction).coerceIn(0, textLength)
+                } else {
+                    val next = (end + direction).coerceIn(0, textLength)
+                    targetStart = next
+                    targetEnd = next
+                }
+                if (connection.setSelection(targetStart, targetEnd)) return
+            }
+        }
+        val keyCode = when (direction) {
+            -1 -> KeyEvent.KEYCODE_DPAD_LEFT
+            1 -> KeyEvent.KEYCODE_DPAD_RIGHT
+            -2 -> KeyEvent.KEYCODE_DPAD_UP
+            else -> KeyEvent.KEYCODE_DPAD_DOWN
+        }
+        val meta = if (extendSelection) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        sendKey(keyCode, meta)
     }
 
     private fun typeText(value: String) {
@@ -279,6 +342,8 @@ class PcKeyboardService : InputMethodService() {
         "Tab" -> KeyEvent.KEYCODE_TAB
         "Enter" -> KeyEvent.KEYCODE_ENTER
         "Delete" -> KeyEvent.KEYCODE_DEL
+        "Caps" -> KeyEvent.KEYCODE_CAPS_LOCK
+        "Del" -> KeyEvent.KEYCODE_FORWARD_DEL
         "←" -> KeyEvent.KEYCODE_DPAD_LEFT
         "→" -> KeyEvent.KEYCODE_DPAD_RIGHT
         "↑" -> KeyEvent.KEYCODE_DPAD_UP
