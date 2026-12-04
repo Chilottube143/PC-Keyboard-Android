@@ -283,9 +283,9 @@ class PcKeyboardService : InputMethodService() {
     private fun moveCursor(direction: Int, extendSelection: Boolean) {
         val connection = currentInputConnection ?: return
         val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
-        val fullText = extracted?.text?.toString()
 
-        if (fullText != null) {
+        if (extracted != null && extracted.text != null) {
+            val fullText = extracted.text.toString()
             val textLength = fullText.length
             val startOffset = extracted.selectionStart.coerceIn(0, textLength)
             val endOffset = extracted.selectionEnd.coerceIn(0, textLength)
