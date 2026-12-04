@@ -38,7 +38,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val info = TextView(this).apply {
-            text = "Offline PC-style keyboard for Android\\n\\nEnable the keyboard, then select it as your current input method."
+            text = "Offline PC-style keyboard for Android\n\nEnable the keyboard, then select it as your current input method."
             textSize = 16f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
