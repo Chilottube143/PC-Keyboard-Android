@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mouse_accessibility_description">Allows the PC Keyboard touchpad to move the on-screen pointer and perform taps and scrolling when you enable it.</string>
+</resources>
