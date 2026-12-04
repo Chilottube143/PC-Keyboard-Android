@@ -132,8 +132,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
 
     private fun movePointer(dx: Float, dy: Float) {
         val metrics = resources.displayMetrics
-        pointerX = (pointerX + dx * 5.0f).coerceIn(2f, metrics.widthPixels - 2f)
-        pointerY = (pointerY + dy * 5.0f).coerceIn(2f, metrics.heightPixels - 2f)
+        pointerX = (pointerX + dx * 8.0f).coerceIn(2f, metrics.widthPixels - 2f)
+        pointerY = (pointerY + dy * 8.0f).coerceIn(2f, metrics.heightPixels - 2f)
         pointerParams?.let {
             val density = resources.displayMetrics.density
             it.x = pointerX.toInt()
@@ -160,7 +160,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
             lineTo(endX, endY)
         }
         val distance = kotlin.math.hypot(endX - startX, endY - startY)
-        val duration = (distance / 3.5f).toLong().coerceIn(90L, 220L)
+        val duration = (distance / 8.0f).toLong().coerceIn(45L, 110L)
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
@@ -168,16 +168,23 @@ class PcMouseAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchScroll(deltaY: Float) {
-        val distance = (abs(deltaY) * 5f).coerceIn(80f, 420f)
-        val direction = if (deltaY > 0) -1f else 1f
-        val path = android.graphics.Path().apply {
-            moveTo(pointerX, pointerY)
-            lineTo(pointerX, (pointerY + distance * direction).coerceIn(1f, resources.displayMetrics.heightPixels - 1f))
+        // Use the focused scrollable node instead of moving a simulated finger
+        // underneath the pointer. This keeps the arrow stationary while content scrolls.
+        val forward = deltaY < 0f
+        val action = if (forward) GLOBAL_ACTION_SCROLL_FORWARD else GLOBAL_ACTION_SCROLL_BACKWARD
+        if (!performGlobalAction(action)) {
+            // Fallback for apps that do not expose an accessibility scroll action.
+            val distance = (abs(deltaY) * 5f).coerceIn(80f, 420f)
+            val direction = if (deltaY > 0) -1f else 1f
+            val path = android.graphics.Path().apply {
+                moveTo(pointerX, pointerY)
+                lineTo(pointerX, (pointerY + distance * direction).coerceIn(1f, resources.displayMetrics.heightPixels - 1f))
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 140))
+                .build()
+            dispatchGesture(gesture, null, null)
         }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 180))
-            .build()
-        dispatchGesture(gesture, null, null)
     }
 
     private inner class TouchpadView(context: Context) : View(context) {
@@ -251,7 +258,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val held = event.eventTime - downAt > 100L
+                    val held = event.eventTime - downAt > 80L
                     if (twoFinger) {
                         if (abs(twoFingerTotalY) > 6f * density) dispatchScroll(twoFingerTotalY / density)
                         else dispatchTap(true)
