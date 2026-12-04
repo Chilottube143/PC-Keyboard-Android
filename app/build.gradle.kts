@@ -12,8 +12,8 @@ android {
         // GMA Next-Gen SDK requires Android API 24 or higher.
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     // Optional persistent debug signing. Configure these GitHub Actions secrets:
