@@ -31,7 +31,7 @@ class PcKeyboardService : InputMethodService() {
 
     private lateinit var panel: LinearLayout
 
-    private val background = Color.rgb(12, 15, 24)
+    private val keyboardBackgroundColor = Color.rgb(12, 15, 24)
     private val normalKey = Color.rgb(35, 42, 58)
     private val accentKey = Color.rgb(91, 65, 177)
     private val activeKey = Color.rgb(38, 116, 105)
@@ -41,7 +41,7 @@ class PcKeyboardService : InputMethodService() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(5), dp(4), dp(5))
-            setBackgroundColor(background)
+            setBackgroundColor(keyboardBackgroundColor)
             clipToPadding = false
             clipChildren = false
             // Android 15+ edge-to-edge IME windows can place the navigation
