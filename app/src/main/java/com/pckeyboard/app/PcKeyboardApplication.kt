@@ -17,6 +17,8 @@ import com.google.android.libraries.ads.mobile.sdk.initialization.Initialization
 class PcKeyboardApplication : Application() {
     @Volatile
     private var adsInitializationStarted = false
+    @Volatile
+    private var adsReady = false
     private var isAppOpenAdShowing = false
 
     fun initializeAds() {
@@ -37,12 +39,13 @@ class PcKeyboardApplication : Application() {
                     adUnitId,
                     PreloadConfiguration(request)
                 )
+                adsReady = true
             }
         }.start()
     }
 
     fun showAppOpenAdIfAvailable(activity: Activity) {
-        if (isAppOpenAdShowing || activity.isFinishing || activity.isDestroyed) return
+        if (!adsReady || isAppOpenAdShowing || activity.isFinishing || activity.isDestroyed) return
 
         val adUnitId = BuildConfig.APP_OPEN_AD_UNIT_ID
         val ad = AppOpenAdPreloader.pollAd(adUnitId) ?: return
