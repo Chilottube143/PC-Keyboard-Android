@@ -3,9 +3,11 @@ package com.pckeyboard.app
 import android.app.Activity
 import android.app.Application
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
-import com.google.android.libraries.ads.mobile.sdk.adloader.AdRequest
-import com.google.android.libraries.ads.mobile.sdk.adpreload.AppOpenAdPreloader
-import com.google.android.libraries.ads.mobile.sdk.adpreload.PreloadConfiguration
+import com.google.android.libraries.ads.mobile.sdk.appopen.AppOpenAdEventCallback
+import com.google.android.libraries.ads.mobile.sdk.appopen.AppOpenAdPreloader
+import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
+import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
+import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 
 /**
@@ -13,6 +15,7 @@ import com.google.android.libraries.ads.mobile.sdk.initialization.Initialization
  * Debug builds always use Google's test ad unit; release builds use the publisher's unit.
  */
 class PcKeyboardApplication : Application() {
+    private var isAppOpenAdShowing = false
 
     override fun onCreate() {
         super.onCreate()
@@ -34,7 +37,23 @@ class PcKeyboardApplication : Application() {
     }
 
     fun showAppOpenAdIfAvailable(activity: Activity) {
-        val ad = AppOpenAdPreloader.pollAd(BuildConfig.APP_OPEN_AD_UNIT_ID) ?: return
+        if (isAppOpenAdShowing || activity.isFinishing || activity.isDestroyed) return
+
+        val adUnitId = BuildConfig.APP_OPEN_AD_UNIT_ID
+        val ad = AppOpenAdPreloader.pollAd(adUnitId) ?: return
+
+        isAppOpenAdShowing = true
+        ad.adEventCallback = object : AppOpenAdEventCallback {
+            override fun onAdDismissedFullScreenContent() {
+                isAppOpenAdShowing = false
+            }
+
+            override fun onAdFailedToShowFullScreenContent(
+                fullScreenContentError: FullScreenContentError
+            ) {
+                isAppOpenAdShowing = false
+            }
+        }
         ad.show(activity)
     }
 
