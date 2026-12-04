@@ -200,7 +200,7 @@ class PcKeyboardService : InputMethodService() {
     private fun performKey(label: String) {
         val connection = currentInputConnection ?: return
         val shortcut = label in listOf("Copy", "Paste", "Cut", "Select All")
-        val actualLabel = when (label) {
+        var actualLabel = when (label) {
             "Copy" -> "c"
             "Paste" -> "v"
             "Cut" -> "x"
@@ -208,25 +208,36 @@ class PcKeyboardService : InputMethodService() {
             else -> label
         }
 
-        // Character keys must be sent as KeyEvents while a PC modifier is
-        // latched. commitText() would bypass Ctrl+A/C/V/S completely.
-        val charCode = if (actualLabel.length == 1) keyCodeFor(actualLabel[0]) else null
-        val code = charCode ?: keyCodeForSpecial(actualLabel)
-
-        if (code != null) {
-            val meta = (if (ctrl || shortcut) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
-                (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
-                (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
-            sendKey(code, meta)
-        } else if (actualLabel.length == 1) {
-            val output = if (hindi && actualLabel[0].isLetter()) {
-                hindiMap[actualLabel.lowercase()] ?: actualLabel
-            } else if (shifted || capsLocked) actualLabel.uppercase() else actualLabel
-            connection.commitText(output, 1)
+        if (fn) {
+            actualLabel = when (actualLabel) {
+                "1" -> "F1"; "2" -> "F2"; "3" -> "F3"; "4" -> "F4"; "5" -> "F5"
+                "6" -> "F6"; "7" -> "F7"; "8" -> "F8"; "9" -> "F9"; "0" -> "F10"
+                "-" -> "F11"; "=" -> "F12"
+                else -> actualLabel
+            }
         }
 
-        // Modifiers are one-shot: remain active after being tapped, then
-        // clear immediately after the next key/shortcut.
+        val hasModifier = ctrl || alt || shifted || shortcut
+        if (actualLabel.length == 1 && !hasModifier) {
+            // Normal text (including Hindi mapping) must use commitText.
+            val output = if (hindi && actualLabel[0].isLetter()) {
+                hindiMap[actualLabel.lowercase()] ?: actualLabel
+            } else {
+                actualLabel
+            }
+            connection.commitText(if (shifted || capsLocked) output.uppercase() else output, 1)
+        } else {
+            val code = if (actualLabel.length == 1) keyCodeFor(actualLabel[0])
+                else keyCodeForSpecial(actualLabel)
+            if (code != null) {
+                val meta = (if (ctrl || shortcut) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
+                    (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                    (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+                sendKey(code, meta)
+            }
+        }
+
+        // Modifiers are one-shot: stay active until a key is pressed, then clear.
         if (ctrl || alt || shifted || fn) {
             ctrl = false
             alt = false
