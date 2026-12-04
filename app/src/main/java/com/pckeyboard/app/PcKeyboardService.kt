@@ -176,7 +176,7 @@ class PcKeyboardService : InputMethodService() {
     ) {
         val isModifierActive = (label == "Ctrl" && ctrl) ||
             (label == "Ctrl" && ctrlLocked) || (label == "Alt" && alt) ||
-            (label == "Fn" && fn) || (label == "Shift" && shifted)
+            (label == "Fn" && fn) || (label == "Shift" && shifted) || (label == "Caps" && capsLocked)
         val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
         val view = TextView(this).apply {
             text = label
@@ -282,15 +282,35 @@ class PcKeyboardService : InputMethodService() {
     // Use InputConnection selection APIs for reliable horizontal cursor movement.
     private fun moveCursor(direction: Int, extendSelection: Boolean) {
         val connection = currentInputConnection ?: return
-        if (direction == -1 || direction == 1) {
+        if (direction == -1 || direction == 1 || direction == -2 || direction == 2) {
             val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
-            if (extracted != null) {
-                val textLength = extracted.text?.length ?: 0
+            if (extracted?.text != null) {
+                val fullText = extracted.text.toString()
+                val textLength = fullText.length
                 val start = extracted.selectionStart.coerceIn(0, textLength)
                 val end = extracted.selectionEnd.coerceIn(0, textLength)
                 val targetStart: Int
                 val targetEnd: Int
-                if (!extendSelection && start != end) {
+                if ((direction == -2 || direction == 2) && fullText.contains("\n")) {
+                    val cursor = end
+                    val currentLineStart = fullText.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)).let { it + 1 }
+                    val currentLineEndFound = fullText.indexOf('\n', cursor)
+                    val currentLineEnd = if (currentLineEndFound < 0) textLength else currentLineEndFound
+                    val column = (cursor - currentLineStart).coerceAtLeast(0)
+                    val verticalTarget = if (direction == -2 && currentLineStart > 0) {
+                        val previousLineEnd = currentLineStart - 1
+                        val previousLineStart = fullText.lastIndexOf('\n', (previousLineEnd - 1).coerceAtLeast(0)).let { it + 1 }
+                        (previousLineStart + column).coerceAtMost(previousLineEnd)
+                    } else if (direction == 2 && currentLineEnd < textLength) {
+                        val nextLineStart = currentLineEnd + 1
+                        val nextLineEndFound = fullText.indexOf('\n', nextLineStart)
+                        val nextLineEnd = if (nextLineEndFound < 0) textLength else nextLineEndFound
+                        (nextLineStart + column).coerceAtMost(nextLineEnd)
+                    } else cursor
+                    targetStart = if (extendSelection) start else verticalTarget
+                    targetEnd = verticalTarget
+                    if (connection.setSelection(targetStart, targetEnd)) return
+                } else if (!extendSelection && start != end) {
                     val collapseTo = if (direction < 0) minOf(start, end) else maxOf(start, end)
                     targetStart = collapseTo
                     targetEnd = collapseTo
@@ -316,9 +336,27 @@ class PcKeyboardService : InputMethodService() {
     }
 
     private fun typeText(value: String) {
-        currentInputConnection?.commitText(value, 1)
-        if (shifted) {
+        val connection = currentInputConnection ?: return
+        val keyCode = when (value) {
+            " " -> KeyEvent.KEYCODE_SPACE
+            "," -> KeyEvent.KEYCODE_COMMA
+            "." -> KeyEvent.KEYCODE_PERIOD
+            else -> null
+        }
+        if ((ctrl || alt || shifted) && keyCode != null) {
+            val meta = (if (ctrl) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
+                (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+            sendKey(keyCode, meta)
+        } else {
+            connection.commitText(if (shifted xor capsLocked) value.uppercase() else value, 1)
+        }
+        if (ctrl || alt || shifted || fn) {
+            ctrl = ctrlLocked
+            if (!ctrlLocked) lastCtrlTapAt = 0L
+            alt = false
             shifted = false
+            fn = false
             buildKeyboard()
         }
     }
