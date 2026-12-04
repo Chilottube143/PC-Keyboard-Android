@@ -17,6 +17,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Initialize ads only when the user opens the app, never when the IME keyboard starts.
+        (application as? PcKeyboardApplication)?.initializeAds()
 
         // Google recommends not showing an App Open ad on the user's very first launch.
         val preferences = getSharedPreferences("pc_keyboard_ad_prefs", Context.MODE_PRIVATE)
