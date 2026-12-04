@@ -153,30 +153,18 @@ class PcMouseAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchDrag(startX: Float, startY: Float, endX: Float, endY: Float) {
-        // First place and hold the simulated finger. Continue the same stroke
-        // in a second gesture after Android confirms the first segment.
-        val holdPath = android.graphics.Path().apply {
+        // Send one continuous finger path. Avoid a separate hold gesture and
+        // callback round-trip, which made selection feel delayed.
+        val path = android.graphics.Path().apply {
             moveTo(startX, startY)
-            lineTo(startX, startY)
+            lineTo(endX, endY)
         }
-        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 180, true)
-        val holdGesture = GestureDescription.Builder()
-            .addStroke(holdStroke)
+        val distance = kotlin.math.hypot(endX - startX, endY - startY)
+        val duration = (distance / 3.5f).toLong().coerceIn(90L, 220L)
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
-
-        dispatchGesture(holdGesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                val dragPath = android.graphics.Path().apply {
-                    moveTo(startX, startY)
-                    lineTo(endX, endY)
-                }
-                val continued = holdStroke.continueStroke(dragPath, 0, 220, false)
-                val dragGesture = GestureDescription.Builder()
-                    .addStroke(continued)
-                    .build()
-                dispatchGesture(dragGesture, null, null)
-            }
-        }, null)
+        dispatchGesture(gesture, null, null)
     }
 
     private fun dispatchScroll(deltaY: Float) {
@@ -263,7 +251,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val held = event.eventTime - downAt > 180L
+                    val held = event.eventTime - downAt > 100L
                     if (twoFinger) {
                         if (abs(twoFingerTotalY) > 6f * density) dispatchScroll(twoFingerTotalY / density)
                         else dispatchTap(true)
