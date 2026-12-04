@@ -43,6 +43,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
     private var moved = false
     private var twoFinger = false
     private var twoFingerStartY = 0f
+    private var twoFingerTotalY = 0f
     private var dragStartX = 0f
     private var dragStartY = 0f
 
@@ -135,8 +136,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
         pointerY = (pointerY + dy * 2.8f).coerceIn(2f, metrics.heightPixels - 2f)
         pointerParams?.let {
             val density = resources.displayMetrics.density
-            it.x = (pointerX - 12 * density).toInt()
-            it.y = (pointerY - 12 * density).toInt()
+            it.x = pointerX.toInt()
+            it.y = pointerY.toInt()
             try { windowManager.updateViewLayout(pointerView, it) } catch (_: Exception) { }
         }
         padView?.invalidate()
@@ -144,7 +145,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
 
     private fun dispatchTap(longPress: Boolean) {
         val path = android.graphics.Path().apply { moveTo(pointerX, pointerY) }
-        val duration = if (longPress) 650L else 70L
+        val duration = if (longPress) 550L else 110L
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
@@ -234,6 +235,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     if (event.pointerCount >= 2) {
                         twoFinger = true
                         twoFingerStartY = (event.getY(0) + event.getY(1)) / 2f
+                        twoFingerTotalY = 0f
                     }
                     return true
                 }
@@ -241,8 +243,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     if (twoFinger && event.pointerCount >= 2) {
                         val centerY = (event.getY(0) + event.getY(1)) / 2f
                         val delta = centerY - twoFingerStartY
-                        if (abs(delta) > 2f * density) {
-                            dispatchScroll(delta / density)
+                        if (abs(delta) > 6f * density) {
+                            twoFingerTotalY += delta
                             twoFingerStartY = centerY
                         }
                     } else {
@@ -258,7 +260,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
                 MotionEvent.ACTION_UP -> {
                     val held = event.eventTime - downAt > 350L
                     if (twoFinger) {
-                        if (!moved) dispatchTap(true)
+                        if (abs(twoFingerTotalY) > 6f * density) dispatchScroll(twoFingerTotalY / density)
+                        else dispatchTap(true)
                     } else if (moved && held) {
                         dispatchDrag(dragStartX, dragStartY, pointerX, pointerY)
                     } else if (!moved) {
