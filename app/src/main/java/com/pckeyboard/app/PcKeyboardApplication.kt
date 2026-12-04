@@ -11,14 +11,19 @@ import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 
 /**
- * Initializes Google Mobile Ads once per process and keeps App Open ads preloaded.
- * Debug builds always use Google's test ad unit; release builds use the publisher's unit.
+ * Google Mobile Ads is initialized only from the launcher activity, not when
+ * Android starts the keyboard IME service. Typing remains offline and ad-free.
  */
 class PcKeyboardApplication : Application() {
+    @Volatile
+    private var adsInitializationStarted = false
     private var isAppOpenAdShowing = false
 
-    override fun onCreate() {
-        super.onCreate()
+    fun initializeAds() {
+        synchronized(this) {
+            if (adsInitializationStarted) return
+            adsInitializationStarted = true
+        }
 
         // Google recommends initializing the SDK away from the main thread.
         Thread {
