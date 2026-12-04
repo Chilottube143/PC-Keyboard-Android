@@ -3,14 +3,12 @@ package com.pckeyboard.app
 import android.inputmethodservice.InputMethodService
 import android.graphics.Color
 import android.graphics.Typeface
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextView
 
 class PcKeyboardService : InputMethodService() {
     private var shifted = false
@@ -140,8 +138,9 @@ class PcKeyboardService : InputMethodService() {
         if (code != null) {
             val meta = (if (ctrl || label in listOf("Copy", "Paste", "Cut", "Select All")) KeyEvent.META_CTRL_ON else 0) or
                 (if (alt) KeyEvent.META_ALT_ON else 0) or (if (shifted) KeyEvent.META_SHIFT_ON else 0)
-            currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code).apply { metaState = meta })
-            currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code).apply { metaState = meta })
+            val now = android.os.SystemClock.uptimeMillis()
+            currentInputConnection?.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+            currentInputConnection?.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
         }
     }
 
