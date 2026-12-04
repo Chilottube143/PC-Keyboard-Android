@@ -141,7 +141,7 @@ class PcKeyboardService : InputMethodService() {
     private fun addKeyRow(labels: List<String>, weights: List<Float> = List(labels.size) { 1f }) {
         val line = horizontalRow()
         labels.forEachIndexed { index, label ->
-            val shown = if (label.length == 1 && (shifted || capsLocked)) label.uppercase() else label
+            val shown = if (label.length == 1 && (shifted xor capsLocked)) label.uppercase() else label
             addKey(line, shown, weights[index]) {
                 if (label == "Shift") {
                     shifted = !shifted
@@ -201,6 +201,11 @@ class PcKeyboardService : InputMethodService() {
     }
 
     private fun performKey(label: String) {
+        if (label == "Caps") {
+            capsLocked = !capsLocked
+            buildKeyboard()
+            return
+        }
         val connection = currentInputConnection ?: return
         val shortcut = label in listOf("Copy", "Paste", "Cut", "Select All")
         var actualLabel = when (label) {
@@ -237,7 +242,7 @@ class PcKeyboardService : InputMethodService() {
             } else {
                 actualLabel
             }
-            connection.commitText(if (shifted || capsLocked) output.uppercase() else output, 1)
+            connection.commitText(if (shifted xor capsLocked) output.uppercase() else output, 1)
         } else {
             val code = if (actualLabel.length == 1) keyCodeFor(actualLabel[0])
                 else keyCodeForSpecial(actualLabel)
