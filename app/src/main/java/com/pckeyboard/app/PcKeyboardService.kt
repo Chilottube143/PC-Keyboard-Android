@@ -355,10 +355,11 @@ class PcKeyboardService : InputMethodService() {
         } else {
             connection.commitText(if (shifted xor capsLocked) value.uppercase() else value, 1)
         }
-        if (ctrl || alt || shifted || fn) {
+        if (ctrl || alt || win || shifted || fn) {
             ctrl = ctrlLocked
             if (!ctrlLocked) lastCtrlTapAt = 0L
             alt = false
+            win = false
             shifted = false
             fn = false
             buildKeyboard()
