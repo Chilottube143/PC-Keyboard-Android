@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -171,8 +172,9 @@ class PcMouseAccessibilityService : AccessibilityService() {
         // Use the focused scrollable node instead of moving a simulated finger
         // underneath the pointer. This keeps the arrow stationary while content scrolls.
         val forward = deltaY < 0f
-        val action = if (forward) GLOBAL_ACTION_SCROLL_FORWARD else GLOBAL_ACTION_SCROLL_BACKWARD
-        if (!performGlobalAction(action)) {
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        val scrollHandled = rootInActiveWindow?.performAction(action) == true
+        if (!scrollHandled) {
             // Fallback for apps that do not expose an accessibility scroll action.
             val distance = (abs(deltaY) * 5f).coerceIn(80f, 420f)
             val direction = if (deltaY > 0) -1f else 1f
