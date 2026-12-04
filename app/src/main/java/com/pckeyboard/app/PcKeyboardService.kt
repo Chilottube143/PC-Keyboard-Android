@@ -1,148 +1,307 @@
 package com.pckeyboard.app
 
-import android.inputmethodservice.InputMethodService
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
 
+/**
+ * Offline PC-style IME.
+ *
+ * Modifier keys are latched: tap Ctrl/Alt/Shift, then tap a key to send a
+ * real Android KeyEvent with the modifier meta-state. The modifier clears
+ * after that key, just like a one-shot PC keyboard shortcut.
+ */
 class PcKeyboardService : InputMethodService() {
     private var shifted = false
+    private var capsLocked = false
     private var symbols = false
     private var hindi = false
     private var ctrl = false
     private var alt = false
     private var fn = false
+
     private lateinit var panel: LinearLayout
-    private val bg = Color.rgb(12, 15, 24)
-    private val key = Color.rgb(34, 40, 55)
-    private val accent = Color.rgb(111, 75, 210)
+
+    private val background = Color.rgb(12, 15, 24)
+    private val normalKey = Color.rgb(35, 42, 58)
+    private val accentKey = Color.rgb(91, 65, 177)
+    private val activeKey = Color.rgb(38, 116, 105)
+    private val textColor = Color.WHITE
 
     override fun onCreateInputView(): View {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(4, 7, 4, 7)
-            setBackgroundColor(bg)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setBackgroundColor(background)
+            clipToPadding = false
+            clipChildren = false
+            // Android 15+ edge-to-edge IME windows can place the navigation
+            // bar over the last keyboard row. Reserve its actual inset.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bottom = if (Build.VERSION.SDK_INT >= 30) {
+                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetBottom
+                }
+                view.setPadding(dp(4), dp(5), dp(4), dp(5) + bottom)
+                insets
+            }
         }
         buildKeyboard()
         return panel
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // Never carry a latched modifier into a different text field.
+        ctrl = false
+        alt = false
+        shifted = false
+        fn = false
+    }
+
     private fun buildKeyboard() {
+        if (!::panel.isInitialized) return
         panel.removeAllViews()
-        val functionScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val functionRow = LinearLayout(this)
-        listOf("Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "PrtSc", "ScrLk", "Pause").forEach { label ->
-            addKey(functionRow, label, 1f, small = true) { special(label) }
+
+        val functionScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val functionRow = horizontalRow()
+        listOf("Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9",
+            "F10", "F11", "F12", "PrtSc", "ScrLk", "Pause").forEach { label ->
+            addKey(functionRow, label, if (label.length > 4) 1.35f else 1f, compact = true) {
+                performKey(label)
+            }
         }
         functionScroll.addView(functionRow)
-        panel.addView(functionScroll)
+        panel.addView(functionScroll, rowParams())
+
         if (symbols) {
-            row("1234567890".map { it.toString() })
-            row(listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")"))
-            row(listOf("/", ":", ";", "!", "?", "'", "\"", "=", "_"))
+            addKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"))
+            addKeyRow(listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")"))
+            addKeyRow(listOf("/", ":", ";", "!", "?", "'", "\"", "=", "_"))
         } else {
-            row(listOf("1","2","3","4","5","6","7","8","9","0"))
-            row(listOf("q","w","e","r","t","y","u","i","o","p"))
-            row(listOf("a","s","d","f","g","h","j","k","l"))
-            row(listOf("Shift","z","x","c","v","b","n","m","Delete"))
+            addKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"))
+            addKeyRow(listOf("q","w","e","r","t","y","u","i","o","p"))
+            addKeyRow(listOf("a","s","d","f","g","h","j","k","l"))
+            addKeyRow(listOf("Shift","z","x","c","v","b","n","m","Delete"),
+                weights = listOf(1.45f,1f,1f,1f,1f,1f,1f,1f,1.45f))
         }
-        val modifiers = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Tab", "Ctrl", "Alt", "Fn", "←", "↓", "↑", "→", "Home", "End").forEach { label ->
-            addKey(modifiers, label, 1f, small = true) {
+
+        val modifiers = horizontalRow()
+        listOf("Tab", "Ctrl", "Alt", "Fn", "←", "↓", "↑", "→").forEach { label ->
+            addKey(modifiers, label, if (label.length > 2) 1.15f else 1f, compact = true) {
                 when (label) {
                     "Ctrl" -> { ctrl = !ctrl; buildKeyboard() }
                     "Alt" -> { alt = !alt; buildKeyboard() }
                     "Fn" -> { fn = !fn; buildKeyboard() }
-                    else -> special(label)
+                    else -> performKey(label)
                 }
             }
         }
-        panel.addView(modifiers)
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        addKey(bottom, "?123", 1.2f) { symbols = !symbols; buildKeyboard() }
-        addKey(bottom, "हिं", 0.9f) { hindi = !hindi; buildKeyboard() }
-        addKey(bottom, ",", 0.7f) { commit(",") }
-        addKey(bottom, "Space", 4f) { commit(" ") }
-        addKey(bottom, ".", 0.7f) { commit(".") }
-        addKey(bottom, "Enter", 1.4f) { special("Enter") }
-        panel.addView(bottom)
-        val clipboard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Copy", "Paste", "Cut", "Select All", "PgUp", "PgDn", "Ins").forEach { label ->
-            addKey(clipboard, label, 1f, small = true) { special(label) }
+        panel.addView(modifiers, rowParams())
+
+        val navigation = horizontalRow()
+        listOf("Home", "End", "Ins", "PgUp", "PgDn").forEach { label ->
+            addKey(navigation, label, 1f, compact = true) { performKey(label) }
         }
-        panel.addView(clipboard)
+        panel.addView(navigation, rowParams())
+
+        val bottom = horizontalRow()
+        addKey(bottom, "?123", 1.25f, compact = true) { symbols = !symbols; buildKeyboard() }
+        addKey(bottom, "हिं", 0.9f, compact = true) { hindi = !hindi; buildKeyboard() }
+        addKey(bottom, ",", 0.65f) { typeText(",") }
+        addKey(bottom, "Space", 3.6f) { typeText(" ") }
+        addKey(bottom, ".", 0.65f) { typeText(".") }
+        addKey(bottom, "Enter", 1.35f, compact = true) { performKey("Enter") }
+        panel.addView(bottom, rowParams())
+
+        val clipboard = horizontalRow()
+        listOf("Copy", "Paste", "Cut", "Select All").forEach { label ->
+            addKey(clipboard, label, 1f, compact = true) { performKey(label) }
+        }
+        panel.addView(clipboard, rowParams())
     }
 
-    private fun row(labels: List<String>) {
-        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        labels.forEach { label ->
-            addKey(line, if (shifted && label.length == 1) label.uppercase() else label, 1f) {
-                if (label == "Shift") { shifted = !shifted; buildKeyboard() }
-                else if (label == "Delete") special("Delete")
-                else if (hindi) commit(hindiMap[label] ?: label)
-                else commit(if (shifted) label.uppercase() else label)
+    private fun addKeyRow(labels: List<String>, weights: List<Float> = List(labels.size) { 1f }) {
+        val line = horizontalRow()
+        labels.forEachIndexed { index, label ->
+            val shown = if (label.length == 1 && (shifted || capsLocked)) label.uppercase() else label
+            addKey(line, shown, weights[index]) {
+                if (label == "Shift") {
+                    shifted = !shifted
+                    buildKeyboard()
+                } else {
+                    performKey(label)
+                }
             }
         }
-        panel.addView(line)
+        panel.addView(line, rowParams())
     }
 
-    private fun addKey(parent: LinearLayout, label: String, weight: Float, small: Boolean = false, action: () -> Unit) {
-        val b = Button(this).apply {
+    private fun horizontalRow() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    private fun rowParams() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+    ).apply {
+        bottomMargin = dp(2)
+    }
+
+    private fun addKey(
+        parent: LinearLayout,
+        label: String,
+        weight: Float,
+        compact: Boolean = false,
+        action: () -> Unit
+    ) {
+        val isModifierActive = (label == "Ctrl" && ctrl) ||
+            (label == "Alt" && alt) || (label == "Fn" && fn) ||
+            (label == "Shift" && shifted)
+        val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
+        val view = TextView(this).apply {
             text = label
-            textSize = if (small) 9f else 14f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(if (label in listOf("Shift", "Enter", "?123", "हिं")) accent else key))
-            minHeight = if (small) 38 else 43
-            minimumHeight = minHeight
-            setPadding(1, 0, 1, 0)
+            textSize = if (compact) 10f else 14f
+            setTextColor(textColor)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+            isSingleLine = true
+            setPadding(dp(1), 0, dp(1), 0)
+            background = GradientDrawable().apply {
+                setColor(if (isModifierActive) activeKey else if (isAccent) accentKey else normalKey)
+                cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), Color.rgb(54, 62, 82))
+            }
+            isClickable = true
+            isFocusable = true
             setOnClickListener { action() }
         }
-        val lp = LinearLayout.LayoutParams(0, -2, weight).apply { setMargins(2, 2, 2, 2) }
-        parent.addView(b, lp)
+        parent.addView(view, LinearLayout.LayoutParams(0, dp(if (compact) 39 else 42), weight).apply {
+            setMargins(dp(2), dp(2), dp(2), dp(2))
+        })
     }
 
-    private fun commit(value: String) {
+    private fun performKey(label: String) {
+        val connection = currentInputConnection ?: return
+        val shortcut = label in listOf("Copy", "Paste", "Cut", "Select All")
+        val actualLabel = when (label) {
+            "Copy" -> "c"
+            "Paste" -> "v"
+            "Cut" -> "x"
+            "Select All" -> "a"
+            else -> label
+        }
+
+        // Character keys must be sent as KeyEvents while a PC modifier is
+        // latched. commitText() would bypass Ctrl+A/C/V/S completely.
+        val charCode = if (actualLabel.length == 1) keyCodeFor(actualLabel[0]) else null
+        val code = charCode ?: keyCodeForSpecial(actualLabel)
+
+        if (code != null) {
+            val meta = (if (ctrl || shortcut) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
+                (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+            sendKey(code, meta)
+        } else if (actualLabel.length == 1) {
+            val output = if (hindi && actualLabel[0].isLetter()) {
+                hindiMap[actualLabel.lowercase()] ?: actualLabel
+            } else if (shifted || capsLocked) actualLabel.uppercase() else actualLabel
+            connection.commitText(output, 1)
+        }
+
+        // Modifiers are one-shot: remain active after being tapped, then
+        // clear immediately after the next key/shortcut.
+        if (ctrl || alt || shifted || fn) {
+            ctrl = false
+            alt = false
+            shifted = false
+            fn = false
+            buildKeyboard()
+        }
+    }
+
+    private fun typeText(value: String) {
         currentInputConnection?.commitText(value, 1)
-        if (shifted) { shifted = false; buildKeyboard() }
+        if (shifted) {
+            shifted = false
+            buildKeyboard()
+        }
     }
 
-    private fun special(label: String) {
-        val code = when (label) {
-            "Esc" -> KeyEvent.KEYCODE_ESCAPE
-            "Tab" -> KeyEvent.KEYCODE_TAB
-            "Enter" -> KeyEvent.KEYCODE_ENTER
-            "Delete" -> KeyEvent.KEYCODE_DEL
-            "←" -> KeyEvent.KEYCODE_DPAD_LEFT
-            "→" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "↑" -> KeyEvent.KEYCODE_DPAD_UP
-            "↓" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "Home" -> KeyEvent.KEYCODE_MOVE_HOME
-            "End" -> KeyEvent.KEYCODE_MOVE_END
-            "Ins" -> KeyEvent.KEYCODE_INSERT
-            "PgUp" -> KeyEvent.KEYCODE_PAGE_UP
-            "PgDn" -> KeyEvent.KEYCODE_PAGE_DOWN
-            "F1" -> KeyEvent.KEYCODE_F1; "F2" -> KeyEvent.KEYCODE_F2; "F3" -> KeyEvent.KEYCODE_F3
-            "F4" -> KeyEvent.KEYCODE_F4; "F5" -> KeyEvent.KEYCODE_F5; "F6" -> KeyEvent.KEYCODE_F6
-            "F7" -> KeyEvent.KEYCODE_F7; "F8" -> KeyEvent.KEYCODE_F8; "F9" -> KeyEvent.KEYCODE_F9
-            "F10" -> KeyEvent.KEYCODE_F10; "F11" -> KeyEvent.KEYCODE_F11; "F12" -> KeyEvent.KEYCODE_F12
-            "Copy" -> KeyEvent.KEYCODE_C; "Paste" -> KeyEvent.KEYCODE_V; "Cut" -> KeyEvent.KEYCODE_X; "Select All" -> KeyEvent.KEYCODE_A
+    private fun sendKey(keyCode: Int, metaState: Int = 0) {
+        val connection = currentInputConnection ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        connection.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        connection.sendKeyEvent(KeyEvent(now, android.os.SystemClock.uptimeMillis(),
+            KeyEvent.ACTION_UP, keyCode, 0, metaState))
+    }
+
+    private fun keyCodeFor(char: Char): Int? = when (char.lowercaseChar()) {
+        in 'a'..'z' -> KeyEvent.KEYCODE_A + (char.lowercaseChar() - 'a')
+        in '0'..'9' -> KeyEvent.KEYCODE_0 + (char - '0')
+        else -> when (char) {
+            ',' -> KeyEvent.KEYCODE_COMMA
+            '.' -> KeyEvent.KEYCODE_PERIOD
+            ' ' -> KeyEvent.KEYCODE_SPACE
             else -> null
         }
-        if (code != null) {
-            val meta = (if (ctrl || label in listOf("Copy", "Paste", "Cut", "Select All")) KeyEvent.META_CTRL_ON else 0) or
-                (if (alt) KeyEvent.META_ALT_ON else 0) or (if (shifted) KeyEvent.META_SHIFT_ON else 0)
-            val now = android.os.SystemClock.uptimeMillis()
-            currentInputConnection?.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
-            currentInputConnection?.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
-        }
     }
 
-    private val hindiMap = mapOf("a" to "अ", "b" to "ब", "c" to "च", "d" to "द", "e" to "ए", "f" to "फ", "g" to "ग", "h" to "ह", "i" to "इ", "j" to "ज", "k" to "क", "l" to "ल", "m" to "म", "n" to "न", "o" to "ओ", "p" to "प", "q" to "क", "r" to "र", "s" to "स", "t" to "त", "u" to "उ", "v" to "व", "w" to "व", "x" to "क्ष", "y" to "य", "z" to "ज़")
+    private fun keyCodeForSpecial(label: String): Int? = when (label) {
+        "Esc" -> KeyEvent.KEYCODE_ESCAPE
+        "Tab" -> KeyEvent.KEYCODE_TAB
+        "Enter" -> KeyEvent.KEYCODE_ENTER
+        "Delete" -> KeyEvent.KEYCODE_DEL
+        "←" -> KeyEvent.KEYCODE_DPAD_LEFT
+        "→" -> KeyEvent.KEYCODE_DPAD_RIGHT
+        "↑" -> KeyEvent.KEYCODE_DPAD_UP
+        "↓" -> KeyEvent.KEYCODE_DPAD_DOWN
+        "Home" -> KeyEvent.KEYCODE_MOVE_HOME
+        "End" -> KeyEvent.KEYCODE_MOVE_END
+        "Ins" -> KeyEvent.KEYCODE_INSERT
+        "PgUp" -> KeyEvent.KEYCODE_PAGE_UP
+        "PgDn" -> KeyEvent.KEYCODE_PAGE_DOWN
+        "PrtSc" -> KeyEvent.KEYCODE_SYSRQ
+        "ScrLk" -> KeyEvent.KEYCODE_SCROLL_LOCK
+        "Pause" -> KeyEvent.KEYCODE_BREAK
+        "F1" -> KeyEvent.KEYCODE_F1
+        "F2" -> KeyEvent.KEYCODE_F2
+        "F3" -> KeyEvent.KEYCODE_F3
+        "F4" -> KeyEvent.KEYCODE_F4
+        "F5" -> KeyEvent.KEYCODE_F5
+        "F6" -> KeyEvent.KEYCODE_F6
+        "F7" -> KeyEvent.KEYCODE_F7
+        "F8" -> KeyEvent.KEYCODE_F8
+        "F9" -> KeyEvent.KEYCODE_F9
+        "F10" -> KeyEvent.KEYCODE_F10
+        "F11" -> KeyEvent.KEYCODE_F11
+        "F12" -> KeyEvent.KEYCODE_F12
+        else -> null
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private val hindiMap = mapOf(
+        "a" to "अ", "b" to "ब", "c" to "च", "d" to "द", "e" to "ए",
+        "f" to "फ", "g" to "ग", "h" to "ह", "i" to "इ", "j" to "ज",
+        "k" to "क", "l" to "ल", "m" to "म", "n" to "न", "o" to "ओ",
+        "p" to "प", "q" to "क", "r" to "र", "s" to "स", "t" to "त",
+        "u" to "उ", "v" to "व", "w" to "व", "x" to "क्ष", "y" to "य", "z" to "ज़"
+    )
 }
