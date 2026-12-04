@@ -43,6 +43,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
     private var moved = false
     private var twoFinger = false
     private var twoFingerStartY = 0f
+    private var dragStartX = 0f
+    private var dragStartY = 0f
 
     private val toggleReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -79,8 +81,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val pad = TouchpadView(this)
         val params = WindowManager.LayoutParams(
-            (220 * density).toInt(),
-            (164 * density).toInt(),
+            (176 * density).toInt(),
+            (124 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -101,8 +103,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val dot = PointerView(this)
         val params = WindowManager.LayoutParams(
-            (24 * density).toInt(),
-            (24 * density).toInt(),
+            (18 * density).toInt(),
+            (18 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -110,8 +112,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (pointerX - 12 * density).toInt()
-            y = (pointerY - 12 * density).toInt()
+            x = (pointerX - 9 * density).toInt()
+            y = (pointerY - 9 * density).toInt()
         }
         pointerView = dot
         pointerParams = params
@@ -129,8 +131,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
 
     private fun movePointer(dx: Float, dy: Float) {
         val metrics = resources.displayMetrics
-        pointerX = (pointerX + dx * 2.2f).coerceIn(2f, metrics.widthPixels - 2f)
-        pointerY = (pointerY + dy * 2.2f).coerceIn(2f, metrics.heightPixels - 2f)
+        pointerX = (pointerX + dx * 2.8f).coerceIn(2f, metrics.widthPixels - 2f)
+        pointerY = (pointerY + dy * 2.8f).coerceIn(2f, metrics.heightPixels - 2f)
         pointerParams?.let {
             val density = resources.displayMetrics.density
             it.x = (pointerX - 12 * density).toInt()
@@ -145,6 +147,17 @@ class PcMouseAccessibilityService : AccessibilityService() {
         val duration = if (longPress) 650L else 70L
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
+            .build()
+        dispatchGesture(gesture, null, null)
+    }
+
+    private fun dispatchDrag(startX: Float, startY: Float, endX: Float, endY: Float) {
+        val path = android.graphics.Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
             .build()
         dispatchGesture(gesture, null, null)
     }
@@ -182,10 +195,10 @@ class PcMouseAccessibilityService : AccessibilityService() {
             paint.color = 0xFFFFFFFF.toInt()
             paint.textSize = 12f * density
             paint.textAlign = Paint.Align.CENTER
-            canvas.drawText("PC MOUSE TOUCHPAD", width / 2f, 27f * density, paint)
+            canvas.drawText("PC MOUSE", width / 2f, 23f * density, paint)
             paint.color = 0xFF9FB3D9.toInt()
             paint.textSize = 10f * density
-            canvas.drawText("1 tap: Click  •  2 tap: Right click", width / 2f, height - 17f * density, paint)
+            canvas.drawText("Tap: Click  •  Hold + move: Select", width / 2f, height - 13f * density, paint)
             paint.color = 0xFF8054F6.toInt()
             canvas.drawCircle(width / 2f, height / 2f, 5f * density, paint)
         }
@@ -200,6 +213,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     downX = event.x
                     downY = event.y
                     downAt = android.os.SystemClock.uptimeMillis()
+                    dragStartX = pointerX
+                    dragStartY = pointerY
                     moved = false
                     twoFinger = false
                     return true
@@ -230,7 +245,14 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) dispatchTap(twoFinger || event.eventTime - downAt > 550L)
+                    val held = event.eventTime - downAt > 350L
+                    if (twoFinger) {
+                        if (!moved) dispatchTap(true)
+                    } else if (moved && held) {
+                        dispatchDrag(dragStartX, dragStartY, pointerX, pointerY)
+                    } else if (!moved) {
+                        dispatchTap(held)
+                    }
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> return true
