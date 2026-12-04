@@ -13,8 +13,16 @@ import android.graphics.Color
 import android.view.Gravity
 
 class MainActivity : Activity() {
+    private var appOpenAdsAllowedForSession = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Google recommends not showing an App Open ad on the user's very first launch.
+        val preferences = getSharedPreferences("pc_keyboard_ad_prefs", Context.MODE_PRIVATE)
+        appOpenAdsAllowedForSession = preferences.getBoolean("has_launched_before", false)
+        preferences.edit().putBoolean("has_launched_before", true).apply()
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -49,5 +57,12 @@ class MainActivity : Activity() {
         root.addView(enable, LinearLayout.LayoutParams(-1, -2))
         root.addView(select, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appOpenAdsAllowedForSession) {
+            (application as? PcKeyboardApplication)?.showAppOpenAdIfAvailable(this)
+        }
     }
 }
