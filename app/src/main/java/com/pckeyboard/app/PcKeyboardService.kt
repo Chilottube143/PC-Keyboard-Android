@@ -30,6 +30,7 @@ class PcKeyboardService : InputMethodService() {
     private var ctrlLocked = false
     private var lastCtrlTapAt = 0L
     private var alt = false
+    private var win = false
     private var fn = false
 
     private lateinit var panel: LinearLayout
@@ -69,6 +70,7 @@ class PcKeyboardService : InputMethodService() {
         // Never carry a latched modifier into a different text field.
         ctrl = ctrlLocked
         alt = false
+        win = false
         shifted = false
         fn = false
     }
@@ -99,16 +101,17 @@ class PcKeyboardService : InputMethodService() {
             addKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"))
             addKeyRow(listOf("q","w","e","r","t","y","u","i","o","p"))
             addKeyRow(listOf("a","s","d","f","g","h","j","k","l"))
-            addKeyRow(listOf("Shift","z","x","c","v","b","n","m","Delete"),
+            addKeyRow(listOf("Shift","z","x","c","v","b","n","m","Backspace"),
                 weights = listOf(1.45f,1f,1f,1f,1f,1f,1f,1f,1.45f))
         }
 
         val modifiers = horizontalRow()
-        listOf("Tab", "Ctrl", "Alt", "Fn", "←", "↓", "↑", "→").forEach { label ->
+        listOf("Tab", "Ctrl", "Alt", "Win", "Fn", "←", "↓", "↑", "→").forEach { label ->
             addKey(modifiers, label, if (label.length > 2) 1.15f else 1f, compact = true) {
                 when (label) {
                     "Ctrl" -> toggleCtrl()
                     "Alt" -> { alt = !alt; buildKeyboard() }
+                    "Win" -> { win = !win; buildKeyboard() }
                     "Fn" -> { fn = !fn; buildKeyboard() }
                     else -> performKey(label)
                 }
@@ -117,7 +120,7 @@ class PcKeyboardService : InputMethodService() {
         panel.addView(modifiers, rowParams())
 
         val navigation = horizontalRow()
-        listOf("Caps", "Home", "End", "Ins", "Del", "PgUp", "PgDn").forEach { label ->
+        listOf("Caps", "Home", "End", "Ins", "Del", "PgUp", "PgDn", "Menu").forEach { label ->
             addKey(navigation, label, 1f, compact = true) { performKey(label) }
         }
         panel.addView(navigation, rowParams())
@@ -176,7 +179,7 @@ class PcKeyboardService : InputMethodService() {
     ) {
         val isModifierActive = (label == "Ctrl" && ctrl) ||
             (label == "Ctrl" && ctrlLocked) || (label == "Alt" && alt) ||
-            (label == "Fn" && fn) || (label == "Shift" && shifted) || (label == "Caps" && capsLocked)
+            (label == "Fn" && fn) || (label == "Win" && win) || (label == "Shift" && shifted) || (label == "Caps" && capsLocked)
         val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
         val view = TextView(this).apply {
             text = label
@@ -225,7 +228,7 @@ class PcKeyboardService : InputMethodService() {
             }
         }
 
-        val hasModifier = ctrl || alt || shifted || shortcut
+        val hasModifier = ctrl || alt || win || shifted || shortcut
         val arrowDirection = when (actualLabel) {
             "←" -> -1
             "→" -> 1
@@ -233,7 +236,7 @@ class PcKeyboardService : InputMethodService() {
             "↓" -> 2
             else -> 0
         }
-        if (arrowDirection != 0 && !ctrl && !alt) {
+        if (arrowDirection != 0 && !ctrl && !alt && !win) {
             moveCursor(arrowDirection, shifted)
         } else if (actualLabel.length == 1 && !hasModifier) {
             // Normal text (including Hindi mapping) must use commitText.
@@ -249,16 +252,18 @@ class PcKeyboardService : InputMethodService() {
             if (code != null) {
                 val meta = (if (ctrl || shortcut) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
                     (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                    (if (win) KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON else 0) or
                     (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
                 sendKey(code, meta)
             }
         }
 
         // Ctrl remains active when double-tap locked; other modifiers are one-shot.
-        if (ctrl || alt || shifted || fn) {
+        if (ctrl || alt || win || shifted || fn) {
             ctrl = ctrlLocked
             if (!ctrlLocked) lastCtrlTapAt = 0L
             alt = false
+            win = false
             shifted = false
             fn = false
             buildKeyboard()
@@ -341,9 +346,10 @@ class PcKeyboardService : InputMethodService() {
             "." -> KeyEvent.KEYCODE_PERIOD
             else -> null
         }
-        if ((ctrl || alt || shifted) && keyCode != null) {
+        if ((ctrl || alt || win || shifted) && keyCode != null) {
             val meta = (if (ctrl) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
                 (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                (if (win) KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON else 0) or
                 (if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
             sendKey(keyCode, meta)
         } else {
@@ -382,9 +388,10 @@ class PcKeyboardService : InputMethodService() {
         "Esc" -> KeyEvent.KEYCODE_ESCAPE
         "Tab" -> KeyEvent.KEYCODE_TAB
         "Enter" -> KeyEvent.KEYCODE_ENTER
-        "Delete" -> KeyEvent.KEYCODE_DEL
+        "Backspace" -> KeyEvent.KEYCODE_DEL
         "Caps" -> KeyEvent.KEYCODE_CAPS_LOCK
         "Del" -> KeyEvent.KEYCODE_FORWARD_DEL
+        "Menu" -> KeyEvent.KEYCODE_MENU
         "←" -> KeyEvent.KEYCODE_DPAD_LEFT
         "→" -> KeyEvent.KEYCODE_DPAD_RIGHT
         "↑" -> KeyEvent.KEYCODE_DPAD_UP
