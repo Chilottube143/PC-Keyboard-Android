@@ -103,8 +103,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val dot = PointerView(this)
         val params = WindowManager.LayoutParams(
-            (18 * density).toInt(),
-            (18 * density).toInt(),
+            (24 * density).toInt(),
+            (32 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -112,8 +112,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (pointerX - 9 * density).toInt()
-            y = (pointerY - 9 * density).toInt()
+            x = pointerX.toInt()
+            y = pointerY.toInt()
         }
         pointerView = dot
         pointerParams = params
@@ -273,17 +273,31 @@ class PcMouseAccessibilityService : AccessibilityService() {
     }
 
     private class PointerView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val density = resources.displayMetrics.density
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            style = Paint.Style.FILL
+        }
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF171D2B.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * density
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val arrow = android.graphics.Path().apply {
+            moveTo(1f * density, 1f * density)
+            lineTo(1f * density, 27f * density)
+            lineTo(7.5f * density, 21f * density)
+            lineTo(12.5f * density, 31f * density)
+            lineTo(17f * density, 28.5f * density)
+            lineTo(12f * density, 18.5f * density)
+            lineTo(22f * density, 18.5f * density)
+            close()
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            paint.color = 0xFFFFFFFF.toInt()
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(width / 2f, height / 2f, width / 2.7f, paint)
-            paint.color = 0xFF8054F6.toInt()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2.5f
-            canvas.drawCircle(width / 2f, height / 2f, width / 2.7f, paint)
-            paint.style = Paint.Style.FILL
+            canvas.drawPath(arrow, fill)
+            canvas.drawPath(arrow, outline)
         }
     }
 }
