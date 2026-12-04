@@ -44,7 +44,7 @@ class PcKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
             setBackgroundColor(keyboardBackgroundColor)
             clipToPadding = false
             clipChildren = false
@@ -57,7 +57,7 @@ class PcKeyboardService : InputMethodService() {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                view.setPadding(dp(4), dp(5), dp(4), dp(5) + bottom)
+                view.setPadding(dp(3), dp(3), dp(3), dp(3) + bottom)
                 insets
             }
         }
@@ -91,7 +91,7 @@ class PcKeyboardService : InputMethodService() {
             }
         }
         functionScroll.addView(functionRow)
-        panel.addView(functionScroll, rowParams())
+        panel.addView(functionScroll, rowParams(30))
 
         if (symbols) {
             addKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"))
@@ -138,7 +138,7 @@ class PcKeyboardService : InputMethodService() {
         listOf("Copy", "Paste", "Cut", "Select All").forEach { label ->
             addKey(clipboard, label, 1f, compact = true) { performKey(label) }
         }
-        panel.addView(clipboard, rowParams())
+        panel.addView(clipboard, rowParams(30))
     }
 
     private fun addKeyRow(labels: List<String>, weights: List<Float> = List(labels.size) { 1f }) {
@@ -164,10 +164,10 @@ class PcKeyboardService : InputMethodService() {
         clipToPadding = false
     }
 
-    private fun rowParams() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+    private fun rowParams(heightDp: Int = 34) = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp)
     ).apply {
-        bottomMargin = dp(2)
+        bottomMargin = dp(1)
     }
 
     private fun addKey(
@@ -183,7 +183,7 @@ class PcKeyboardService : InputMethodService() {
         val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
         val view = TextView(this).apply {
             text = label
-            textSize = if (compact) 10f else 14f
+            textSize = if (compact) 9f else 13f
             setTextColor(textColor)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = android.view.Gravity.CENTER
@@ -198,8 +198,8 @@ class PcKeyboardService : InputMethodService() {
             isFocusable = true
             setOnClickListener { action() }
         }
-        parent.addView(view, LinearLayout.LayoutParams(0, dp(if (compact) 39 else 42), weight).apply {
-            setMargins(dp(2), dp(2), dp(2), dp(2))
+        parent.addView(view, LinearLayout.LayoutParams(0, dp(if (compact) 27 else 30), weight).apply {
+            setMargins(dp(1), dp(1), dp(1), dp(1))
         })
     }
 
