@@ -156,8 +156,19 @@ class PcMouseAccessibilityService : AccessibilityService() {
             moveTo(startX, startY)
             lineTo(endX, endY)
         }
+        val holdPath = android.graphics.Path().apply {
+            moveTo(startX, startY)
+            lineTo(startX, startY)
+        }
+        val movePath = android.graphics.Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 450, true)
+        val moveStroke = holdStroke.continueStroke(movePath, 450, 350, false)
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
+            .addStroke(holdStroke)
+            .addStroke(moveStroke)
             .build()
         dispatchGesture(gesture, null, null)
     }
