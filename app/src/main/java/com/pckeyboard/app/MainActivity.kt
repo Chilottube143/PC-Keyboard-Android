@@ -88,6 +88,18 @@ class MainActivity : Activity() {
                 (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
             }
         }
+        val mouseInfo = TextView(this).apply {
+            text = "Mouse Touchpad controls the phone screen. Enable its Accessibility service to use pointer, click and scroll."
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 18, 0, 8)
+        }
+        val enableMouse = Button(this).apply {
+            text = "Enable Mouse Touchpad"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
         root.addView(title)
         root.addView(info)
         root.addView(sizeTitle)
@@ -95,6 +107,8 @@ class MainActivity : Activity() {
         root.addView(sizeInfo)
         root.addView(enable, LinearLayout.LayoutParams(-1, -2))
         root.addView(select, LinearLayout.LayoutParams(-1, -2))
+        root.addView(mouseInfo)
+        root.addView(enableMouse, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
 
