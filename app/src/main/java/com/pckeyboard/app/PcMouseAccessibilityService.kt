@@ -132,8 +132,8 @@ class PcMouseAccessibilityService : AccessibilityService() {
 
     private fun movePointer(dx: Float, dy: Float) {
         val metrics = resources.displayMetrics
-        pointerX = (pointerX + dx * 2.8f).coerceIn(2f, metrics.widthPixels - 2f)
-        pointerY = (pointerY + dy * 2.8f).coerceIn(2f, metrics.heightPixels - 2f)
+        pointerX = (pointerX + dx * 5.0f).coerceIn(2f, metrics.widthPixels - 2f)
+        pointerY = (pointerY + dy * 5.0f).coerceIn(2f, metrics.heightPixels - 2f)
         pointerParams?.let {
             val density = resources.displayMetrics.density
             it.x = pointerX.toInt()
@@ -145,7 +145,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
 
     private fun dispatchTap(longPress: Boolean) {
         val path = android.graphics.Path().apply { moveTo(pointerX, pointerY) }
-        val duration = if (longPress) 550L else 110L
+        val duration = if (longPress) 420L else 65L
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
@@ -159,7 +159,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
             moveTo(startX, startY)
             lineTo(startX, startY)
         }
-        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 500, true)
+        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 180, true)
         val holdGesture = GestureDescription.Builder()
             .addStroke(holdStroke)
             .build()
@@ -170,7 +170,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     moveTo(startX, startY)
                     lineTo(endX, endY)
                 }
-                val continued = holdStroke.continueStroke(dragPath, 0, 400, false)
+                val continued = holdStroke.continueStroke(dragPath, 0, 220, false)
                 val dragGesture = GestureDescription.Builder()
                     .addStroke(continued)
                     .build()
@@ -187,7 +187,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
             lineTo(pointerX, (pointerY + distance * direction).coerceIn(1f, resources.displayMetrics.heightPixels - 1f))
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 300))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 180))
             .build()
         dispatchGesture(gesture, null, null)
     }
@@ -263,7 +263,7 @@ class PcMouseAccessibilityService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val held = event.eventTime - downAt > 350L
+                    val held = event.eventTime - downAt > 180L
                     if (twoFinger) {
                         if (abs(twoFingerTotalY) > 6f * density) dispatchScroll(twoFingerTotalY / density)
                         else dispatchTap(true)
