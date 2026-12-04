@@ -35,7 +35,8 @@ jobs:
             echo "PC_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
             echo "Persistent debug signing key loaded."
           else
-            echo "::warning::Persistent signing secrets are not configured. This APK will use an ephemeral debug key and may not update an installed APK."
+            echo "::error::Persistent signing secrets are required. Configure PC_KEYSTORE_BASE64, PC_KEYSTORE_PASSWORD, PC_KEY_ALIAS, and PC_KEY_PASSWORD in GitHub Actions secrets."
+            exit 1
           fi
       - name: Build debug APK
         run: gradle assembleDebug
