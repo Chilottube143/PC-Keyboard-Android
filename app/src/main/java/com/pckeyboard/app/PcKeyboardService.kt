@@ -282,49 +282,47 @@ class PcKeyboardService : InputMethodService() {
     // Use InputConnection selection APIs for reliable horizontal cursor movement.
     private fun moveCursor(direction: Int, extendSelection: Boolean) {
         val connection = currentInputConnection ?: return
-        if (direction == -1 || direction == 1 || direction == -2 || direction == 2) {
-            val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
-            if (extracted?.text != null) {
-                val fullText = extracted.text.toString()
-                val textLength = fullText.length
-                val start = extracted.selectionStart.coerceIn(0, textLength)
-                val end = extracted.selectionEnd.coerceIn(0, textLength)
-                val targetStart: Int
-                val targetEnd: Int
-                if ((direction == -2 || direction == 2) && fullText.contains("\n")) {
-                    val cursor = end
-                    val currentLineStart = fullText.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)).let { it + 1 }
-                    val currentLineEndFound = fullText.indexOf('\n', cursor)
-                    val currentLineEnd = if (currentLineEndFound < 0) textLength else currentLineEndFound
-                    val column = (cursor - currentLineStart).coerceAtLeast(0)
-                    val verticalTarget = if (direction == -2 && currentLineStart > 0) {
-                        val previousLineEnd = currentLineStart - 1
-                        val previousLineStart = fullText.lastIndexOf('\n', (previousLineEnd - 1).coerceAtLeast(0)).let { it + 1 }
-                        (previousLineStart + column).coerceAtMost(previousLineEnd)
-                    } else if (direction == 2 && currentLineEnd < textLength) {
-                        val nextLineStart = currentLineEnd + 1
-                        val nextLineEndFound = fullText.indexOf('\n', nextLineStart)
-                        val nextLineEnd = if (nextLineEndFound < 0) textLength else nextLineEndFound
-                        (nextLineStart + column).coerceAtMost(nextLineEnd)
-                    } else cursor
-                    targetStart = if (extendSelection) start else verticalTarget
-                    targetEnd = verticalTarget
-                    if (connection.setSelection(targetStart, targetEnd)) return
-                } else if (!extendSelection && start != end) {
-                    val collapseTo = if (direction < 0) minOf(start, end) else maxOf(start, end)
-                    targetStart = collapseTo
-                    targetEnd = collapseTo
-                } else if (extendSelection) {
-                    targetStart = start
-                    targetEnd = (end + direction).coerceIn(0, textLength)
+        val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+        val fullText = extracted?.text?.toString()
+
+        if (fullText != null) {
+            val textLength = fullText.length
+            val startOffset = extracted.selectionStart.coerceIn(0, textLength)
+            val endOffset = extracted.selectionEnd.coerceIn(0, textLength)
+
+            if (direction == -1 || direction == 1) {
+                val target = if (!extendSelection && startOffset != endOffset) {
+                    if (direction < 0) minOf(startOffset, endOffset) else maxOf(startOffset, endOffset)
                 } else {
-                    val next = (end + direction).coerceIn(0, textLength)
-                    targetStart = next
-                    targetEnd = next
+                    (endOffset + direction).coerceIn(0, textLength)
                 }
-                if (connection.setSelection(targetStart, targetEnd)) return
+                val targetStart = if (extendSelection) startOffset else target
+                if (connection.setSelection(targetStart, target)) return
+            } else if ((direction == -2 || direction == 2) && fullText.contains("\n")) {
+                val cursor = if (!extendSelection && startOffset != endOffset) {
+                    if (direction < 0) minOf(startOffset, endOffset) else maxOf(startOffset, endOffset)
+                } else endOffset
+                val currentLineStart = fullText.lastIndexOf('\n', cursor - 1) + 1
+                val currentLineEndFound = fullText.indexOf('\n', cursor)
+                val currentLineEnd = if (currentLineEndFound < 0) textLength else currentLineEndFound
+                val column = (cursor - currentLineStart).coerceAtLeast(0)
+                val target = if (direction == -2 && currentLineStart > 0) {
+                    val previousLineEnd = currentLineStart - 1
+                    val previousLineStart = fullText.lastIndexOf('\n', previousLineEnd - 1) + 1
+                    (previousLineStart + column).coerceAtMost(previousLineEnd)
+                } else if (direction == 2 && currentLineEnd < textLength) {
+                    val nextLineStart = currentLineEnd + 1
+                    val nextLineEndFound = fullText.indexOf('\n', nextLineStart)
+                    val nextLineEnd = if (nextLineEndFound < 0) textLength else nextLineEndFound
+                    (nextLineStart + column).coerceAtMost(nextLineEnd)
+                } else cursor
+                val targetStart = if (extendSelection) startOffset else target
+                if (connection.setSelection(targetStart, target)) return
             }
         }
+
+        // Fall back to native DPAD key events for wrapped visual lines and editors
+        // that do not expose extracted text (for example, some custom text widgets).
         val keyCode = when (direction) {
             -1 -> KeyEvent.KEYCODE_DPAD_LEFT
             1 -> KeyEvent.KEYCODE_DPAD_RIGHT
