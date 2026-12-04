@@ -22,6 +22,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare persistent debug signing key
+        env:
+          PC_KEYSTORE_BASE64: ${{ secrets.PC_KEYSTORE_BASE64 }}
+          PC_KEYSTORE_PASSWORD: ${{ secrets.PC_KEYSTORE_PASSWORD }}
+          PC_KEY_ALIAS: ${{ secrets.PC_KEY_ALIAS }}
+          PC_KEY_PASSWORD: ${{ secrets.PC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$PC_KEYSTORE_BASE64" ] && [ -n "$PC_KEYSTORE_PASSWORD" ] && [ -n "$PC_KEY_ALIAS" ] && [ -n "$PC_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/pc-keyboard-stable-debug.jks"
+            printf '%s' "$PC_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "PC_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "Persistent debug signing key loaded."
+          else
+            echo "::warning::Persistent signing secrets are not configured. This APK will use an ephemeral debug key and may not update an installed APK."
+          fi
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK
