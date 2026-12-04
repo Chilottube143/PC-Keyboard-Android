@@ -35,6 +35,15 @@ class PcKeyboardService : InputMethodService() {
 
     private lateinit var panel: LinearLayout
 
+    // User-selected keyboard height. Small is the default for phones.
+    private val keyboardScale: Float
+        get() = when (getSharedPreferences("keyboard_layout_prefs", MODE_PRIVATE)
+            .getString("keyboard_size", "small")) {
+            "medium" -> 1.0f
+            "large" -> 1.18f
+            else -> 0.82f
+        }
+
     private val keyboardBackgroundColor = Color.rgb(12, 15, 24)
     private val normalKey = Color.rgb(35, 42, 58)
     private val accentKey = Color.rgb(91, 65, 177)
@@ -44,7 +53,7 @@ class PcKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setPadding(scaledDp(3), scaledDp(3), scaledDp(3), scaledDp(3))
             setBackgroundColor(keyboardBackgroundColor)
             clipToPadding = false
             clipChildren = false
@@ -57,7 +66,7 @@ class PcKeyboardService : InputMethodService() {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                view.setPadding(dp(3), dp(3), dp(3), dp(3) + bottom)
+                view.setPadding(scaledDp(3), scaledDp(3), scaledDp(3), scaledDp(3) + bottom)
                 insets
             }
         }
@@ -165,9 +174,9 @@ class PcKeyboardService : InputMethodService() {
     }
 
     private fun rowParams(heightDp: Int = 34) = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp)
+        LinearLayout.LayoutParams.MATCH_PARENT, scaledDp(heightDp)
     ).apply {
-        bottomMargin = dp(1)
+        bottomMargin = scaledDp(1)
     }
 
     private fun addKey(
@@ -183,12 +192,12 @@ class PcKeyboardService : InputMethodService() {
         val isAccent = label in listOf("Shift", "Enter", "?123", "हिं", "Space")
         val view = TextView(this).apply {
             text = label
-            textSize = if (compact) 9f else 13f
+            textSize = (if (compact) 9f else 13f) * keyboardScale
             setTextColor(textColor)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = android.view.Gravity.CENTER
             isSingleLine = true
-            setPadding(dp(1), 0, dp(1), 0)
+            setPadding(scaledDp(1), 0, scaledDp(1), 0)
             background = GradientDrawable().apply {
                 setColor(if (isModifierActive) activeKey else if (isAccent) accentKey else normalKey)
                 cornerRadius = dp(7).toFloat()
@@ -198,8 +207,8 @@ class PcKeyboardService : InputMethodService() {
             isFocusable = true
             setOnClickListener { action() }
         }
-        parent.addView(view, LinearLayout.LayoutParams(0, dp(if (compact) 27 else 30), weight).apply {
-            setMargins(dp(1), dp(1), dp(1), dp(1))
+        parent.addView(view, LinearLayout.LayoutParams(0, scaledDp(if (compact) 27 else 30), weight).apply {
+            setMargins(scaledDp(1), scaledDp(1), scaledDp(1), scaledDp(1))
         })
     }
 
@@ -421,6 +430,7 @@ class PcKeyboardService : InputMethodService() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun scaledDp(value: Int): Int = dp((value * keyboardScale).toInt().coerceAtLeast(1))
 
     private val hindiMap = mapOf(
         "a" to "अ", "b" to "ब", "c" to "च", "d" to "द", "e" to "ए",
