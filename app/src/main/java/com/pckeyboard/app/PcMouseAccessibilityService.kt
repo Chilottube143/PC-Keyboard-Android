@@ -153,25 +153,30 @@ class PcMouseAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchDrag(startX: Float, startY: Float, endX: Float, endY: Float) {
-        val path = android.graphics.Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
-        }
+        // First place and hold the simulated finger. Continue the same stroke
+        // in a second gesture after Android confirms the first segment.
         val holdPath = android.graphics.Path().apply {
             moveTo(startX, startY)
             lineTo(startX, startY)
         }
-        val movePath = android.graphics.Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
-        }
-        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 450, true)
-        val moveStroke = holdStroke.continueStroke(movePath, 450, 350, false)
-        val gesture = GestureDescription.Builder()
+        val holdStroke = GestureDescription.StrokeDescription(holdPath, 0, 500, true)
+        val holdGesture = GestureDescription.Builder()
             .addStroke(holdStroke)
-            .addStroke(moveStroke)
             .build()
-        dispatchGesture(gesture, null, null)
+
+        dispatchGesture(holdGesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                val dragPath = android.graphics.Path().apply {
+                    moveTo(startX, startY)
+                    lineTo(endX, endY)
+                }
+                val continued = holdStroke.continueStroke(dragPath, 0, 400, false)
+                val dragGesture = GestureDescription.Builder()
+                    .addStroke(continued)
+                    .build()
+                dispatchGesture(dragGesture, null, null)
+            }
+        }, null)
     }
 
     private fun dispatchScroll(deltaY: Float) {
