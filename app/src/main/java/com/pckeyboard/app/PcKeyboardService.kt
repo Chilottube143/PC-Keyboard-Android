@@ -144,8 +144,12 @@ class PcKeyboardService : InputMethodService() {
         panel.addView(bottom, rowParams())
 
         val clipboard = horizontalRow()
-        listOf("Copy", "Paste", "Cut", "Select All").forEach { label ->
-            addKey(clipboard, label, 1f, compact = true) { performKey(label) }
+        listOf("Copy", "Paste", "Cut", "Select All", "Mouse").forEach { label ->
+            addKey(clipboard, label, 1f, compact = true) {
+                if (label == "Mouse") {
+                    sendBroadcast(Intent(PcMouseAccessibilityService.ACTION_TOGGLE).setPackage(packageName))
+                } else performKey(label)
+            }
         }
         panel.addView(clipboard, rowParams(30))
     }
